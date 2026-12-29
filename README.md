@@ -1,6 +1,8 @@
 # SmartCapture
 
-**Jul-Tools · Windows · 1.2.0**
+**Jul-Tools · Windows · 1.4.0**
+
+[Download for Windows](https://github.com/Jul-Tools/SmartCapture/releases/latest/download/SmartCapture-Windows.zip) · [Try the interactive demo](https://jul-tools.github.io/SmartCapture/) · [Release notes](https://github.com/Jul-Tools/SmartCapture/releases/latest)
 
 Turn a software walkthrough into numbered, full-resolution screenshots for training, support tickets or step-by-step documentation. SmartCapture checks the selected display at regular intervals, skips similar frames and writes a timeline. It captures still images only. It does not record audio, video or typed keys.
 
@@ -14,7 +16,13 @@ Use an interactive Windows desktop with .NET Framework 4.8. Extract the portable
 4. Press **F9** to pause before entering sensitive information. Clear the screen and press **F9** again to resume. Use **Ctrl+Shift+S** during recording to save a small change that automatic selection might skip.
 5. Press **F10**. Wait for the window to return, then click **Folder** to review the session.
 
-**Help** opens a three-step guide inside the recorder. Select any topic or use **Next**. **Get started** shows the selected display, interval and threshold. **Capture steps** uses your current shortcuts. **Find files** shows the destination before recording and the session path afterward. **Open session** becomes available after stopping. **Esc** closes Help.
+**Help** opens a five-part guide inside the recorder. Select any topic or use **Next**. **Start** shows the selected display, interval and threshold. **Shortcuts** uses your current keys. **Interval** and **Change %** explain the current settings with examples. **Find files** shows the destination before recording and the session path afterward. **Open session** becomes available after stopping. **Esc** closes Help.
+
+## Which monitor will I capture?
+
+Choose a screen under **Capture display**. A two-second badge appears on the selected monitor with its number, resolution and **Primary** label if it is the Windows main screen. The numbers follow SmartCapture’s display list and may differ from Windows Settings. **All displays** shows one badge per monitor and saves the whole desktop as one PNG per step.
+
+Click **Identify** to repeat the check without changing the selection. It works before recording, even when both monitors have the same resolution. Starting REC closes the badges before the first sample. If you reconnect or rearrange displays, restart SmartCapture.
 
 ## Controls and shortcuts
 
@@ -32,6 +40,12 @@ Shortcuts work while another app has focus. In **Settings**, click a key, then p
 ### Where did the window go?
 
 Look near the Windows clock, including the **^** overflow menu. A red dot indicates recording and yellow bars indicate pause. Hover for shortcuts. Right-click for controls or left-click to pause and bring the window back. Opening the same version of SmartCapture again also restores the existing window. Resume when ready.
+
+## Recording an installer
+
+Start recording before launching the installer. Windows may switch to a protected desktop for the administrator prompt. SmartCapture cannot capture that prompt. When a screen read fails during the switch, the tray tooltip shows **WAITING**. The app retries at the configured interval or 500 ms, whichever is longer. The session, timer and output folder stay open. The next successful automatic read uses the resume rule. Black samples are still skipped. A manual pause or stop overrides retries. File write errors still stop capture and show an error.
+
+After responding to the prompt, leave the installer visible for a moment. Check the PNG sequence and capture.csv after stopping. A protected screen that returns a black image instead of a read error may only increase the black-frame counter. Pause manually before entering sensitive information on a regular desktop.
 
 ## Find and use the captures
 
@@ -51,13 +65,19 @@ SmartCapture writes to the selected folder and has no upload or telemetry featur
 | Setting | Default | Range | Effect |
 | --- | --- | --- | --- |
 | Interval | 500 ms | 200–5000 ms | Lower values check more frequently and may increase load |
-| Change | 0.15% | 0–100% | Higher values require a larger visual change |
+| Change | 0.50% | 0–100% | Higher values require a larger visual change |
+
+At **500 ms**, SmartCapture aims for two checks per second. At **1000 ms**, it aims for one. Checks can run more slowly when the computer is busy. Shorter intervals help catch brief menus and use more CPU. A check does not always produce a file.
+
+At **0.50%**, at least **288 of 57,600 sampled pixels** must change compared with the last saved image. Smaller changes can accumulate until they cross the threshold. For a single checkbox, use the manual shortcut. The sample is only used for comparison. PNGs retain the captured resolution.
+
+**Upgrading?** Existing settings are preserved. To switch from 0.15% to the new default, open Settings, set Change to 0.50% and select Save settings.
 
 The recorder compares a 320 × 180 sample against the last saved image. A pixel counts as changed if any RGB channel differs by more than 18. The threshold applies to the percentage of changed sample pixels. Identical automatic samples are skipped even at zero. Start, resume and manual frames bypass the similarity filter. Very dark samples are skipped in all modes. The first check after starting or resuming waits at least 500 ms.
 
 | Symptom | Try this |
 | --- | --- |
-| Too many similar PNGs | Raise Change gradually, for example to 0.50%, and check the CSV. Animations and notifications can trigger saves. |
+| Too many similar PNGs | Raise Change gradually, for example to 1.00%, and check the CSV. Animations and notifications can trigger saves. |
 | A tooltip or checkbox is missing | Hold the step longer, lower Change or use Save frame while recording. |
 | No PNGs | Check the selected display, folder access and black-frame counter. Protected content, UAC prompts and disconnected desktops may be unavailable. |
 | Shortcut unavailable | Pick a different combination or close the conflicting app. |

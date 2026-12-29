@@ -12,7 +12,7 @@ using System.Threading.Tasks;
 
 [assembly:AssemblyProduct("SmartCapture")]
 [assembly:AssemblyCompany("Jul-Tools")]
-[assembly:AssemblyVersion("1.2.0.0")]
+[assembly:AssemblyVersion("1.4.0.0")]
 [assembly:AssemblyTitle("SmartCapture")]
 
 namespace JulTools {
@@ -191,9 +191,72 @@ public sealed class Studio:Form {
     void Dirty(){
         Details();save.Text="Save settings";save.Symbol="save";save.BackColor=Lime;save.ForeColor=Base;save.Invalidate();
     }
+    sealed class MonitorNotice:Form {
+        protected override bool ShowWithoutActivation {get{return true;}}
+        protected override CreateParams CreateParams {
+            get {
+                CreateParams cp=base.CreateParams;
+                if(Windows)cp.ExStyle|=0x08000000|0x80|0x20; // No activation, tool window, transparent paint order
+                return cp;
+            }
+        }
+    }
+    readonly Screen[] displays=Screen.AllScreens;
+    readonly Timer noticeTimer=new Timer{Interval=2000};
+    readonly System.Collections.Generic.List<Form> notices=new System.Collections.Generic.List<Form>();
+    KeyButton identify;
+    static string DisplayName(Screen screen,int index){
+        return "Display "+(index+1)+(screen.Primary?" (Primary)":"");
+    }
+    public static int[] DisplayTargets(int index,int count){
+        if(count<1||index<0||index>count)throw new IOException("Select a display.");
+        return index==count?Enumerable.Range(0,count).ToArray():new[]{index};
+    }
+    public static Rectangle NoticeBounds(Rectangle area,Size size){
+        int w=Math.Min(area.Width,size.Width),h=Math.Min(area.Height,size.Height);
+        return new Rectangle(area.X+(area.Width-w)/2,area.Y+(area.Height-h)/2,w,h);
+    }
+    int[] SelectedDisplays(){
+        Screen[] current=Screen.AllScreens;
+        if(current.Length!=displays.Length||current.Where((s,i)=>s.DeviceName!=displays[i].DeviceName||
+           s.Bounds!=displays[i].Bounds||s.Primary!=displays[i].Primary).Any())
+            throw new IOException("Displays changed. Restart SmartCapture.");
+        return DisplayTargets(monitor.SelectedIndex,displays.Length);
+    }
+    void ClearNotices(){
+        noticeTimer.Stop();
+        foreach(var notice in notices)notice.Dispose();
+        notices.Clear();
+    }
+    void Identify(){
+        ClearNotices();
+        if(active||!Visible)return;
+        try{
+            var targets=SelectedDisplays();
+            foreach(int i in targets){
+                var screen=displays[i];
+                var bounds=screen.Bounds;
+                var notice=new MonitorNotice{FormBorderStyle=FormBorderStyle.None,ShowInTaskbar=false,
+                    StartPosition=FormStartPosition.Manual,TopMost=true,BackColor=Base,AutoScaleMode=AutoScaleMode.None};
+                notices.Add(notice);
+                notice.ClientSize=new Size(360,144);
+                Put(notice,new Panel{BackColor=Lime},0,0,5,144);
+                Caption(notice,targets.Length>1?"SMARTCAPTURE   /   ALL DISPLAYS":"SMARTCAPTURE   /   SELECTED",24,12,320,25,10,Lime,true);
+                Caption(notice,DisplayName(screen,i),21,38,335,58,22,Ink,true);
+                Caption(notice,bounds.Width+" × "+bounds.Height,24,96,318,32,13,Muted);
+                using(var g=CreateGraphics()){
+                    float scale=g.DpiX/96f;
+                    if(Math.Abs(scale-1f)>.001f)notice.Scale(new SizeF(scale,scale));
+                }
+                notice.Bounds=NoticeBounds(bounds,notice.Size);
+                notice.Show(this);
+            }
+            noticeTimer.Start();
+        }catch(Exception ex){ClearNotices();summary.Text=ex.Message;}
+    }
     Panel guide;
     KeyButton help,next,visit;
-    KeyButton[] topics=new KeyButton[3];
+    KeyButton[] topics=new KeyButton[5];
     Label heading,body,detail;
     TextBox location;
     int page;
@@ -201,10 +264,10 @@ public sealed class Studio:Form {
     void BuildGuide(Panel header){
         help=Btn(header,"?   Help",423,12,101,36,ToggleHelp);
         guide=Put(this,new Panel{BackColor=Strip},0,316,680,238);
-        string[] titles={"1   Get started","2   Capture steps","3   Find files"};
-        for(int i=0;i<3;i++){
+        string[] titles={"1  Start","2  Shortcuts","3  Interval","4  Change %","5  Find files"};
+        for(int i=0;i<5;i++){
             int index=i;
-            topics[i]=Btn(guide,titles[i],20+i*216,12,207,32,delegate{GuidePage(index);});
+            topics[i]=Btn(guide,titles[i],20+i*129,12,123,32,delegate{GuidePage(index);});
         }
         heading=Caption(guide,"",20,50,640,31,13,Ink,true);
         body=Caption(guide,"",21,82,638,61,10,Ink);
@@ -212,7 +275,7 @@ public sealed class Studio:Form {
         location=Put(guide,new TextBox{ReadOnly=true,BackColor=Field,ForeColor=Ink,BorderStyle=BorderStyle.FixedSingle,AccessibleName="Session location"},23,150,633,27);
         Btn(guide,"Close help",20,188,121,35,ToggleHelp);
         visit=Btn(guide,"Open session",290,188,183,35,Open,"folder");
-        next=Btn(guide,"Next",488,188,169,35,delegate{if(page==2)ToggleHelp();else GuidePage(page+1);});
+        next=Btn(guide,"Next",488,188,169,35,delegate{if(page==4)ToggleHelp();else GuidePage(page+1);});
         next.BackColor=Lime;next.ForeColor=Base;
         guide.Visible=false;
     }
@@ -226,21 +289,29 @@ public sealed class Studio:Form {
     }
     void GuidePage(int index){
         page=index;
-        for(int i=0;i<3;i++){
+        for(int i=0;i<5;i++){
             topics[i].ForeColor=i==page?Lime:Muted;
             topics[i].BackColor=i==page?Base:Field;
         }
-        next.Text=page==2?"Done":"Next  >";
-        detail.Visible=page!=2;location.Visible=page==2;
-        visit.Visible=page==2&&session!=null&&!active;
+        next.Text=page==4?"Done":"Next  >";
+        detail.Visible=page!=4;location.Visible=page==4;
+        visit.Visible=page==4&&session!=null&&!active;
         if(page==0){
             heading.Text="Turn a walkthrough into screenshots";
-            body.Text="Choose a display and check the folder in Settings. Press REC or "+KeyText(keys[0])+" to hide this window. Each saved step becomes a full-resolution PNG for your guide. SmartCapture records no video or audio.";
+            body.Text="Choose a display. Use Identify to see it. Press REC or "+KeyText(keys[0])+" to hide this window. Each saved step becomes a full-resolution PNG for your guide. SmartCapture records no video or audio.";
             detail.Text="Check every "+interval.Value+" ms   /   Save at "+threshold.Value.ToString("0.00")+"% change   /   "+monitor.Text;
         }else if(page==1){
             heading.Text="Keep important steps, skip repeats";
-            body.Text="Hold each step for at least one interval. Press "+KeyText(keys[3])+" while recording to keep a small change. Pause before typing private information. Click the tray icon near the clock (under ^) to pause and return.";
+            body.Text="Press "+KeyText(keys[3])+" to keep small changes. Pause before typing private data. If Windows blocks screen access, capture retries automatically. Click the tray icon to pause and return.";
             detail.Text=KeyText(keys[1])+"   Pause / resume     •     "+KeyText(keys[2])+"   Stop     •     Right-click the tray icon for controls";
+        }else if(page==2){
+            heading.Text="Interval  /  How often to check";
+            body.Text="Every "+interval.Value+" ms, SmartCapture checks the screen. A shorter interval can catch brief menus but uses more CPU. A longer one can miss quick steps. Each check only saves a PNG if enough has changed.";
+            detail.Text="500 ms = 2 checks per second    •    1,000 ms = 1 check per second";
+        }else if(page==3){
+            heading.Text="Change  /  How much must be different?";
+            body.Text="Compared with the last saved image, at least "+threshold.Value.ToString("0.00")+"% of sampled pixels must change. Raise this to skip small animations. Lower it to catch subtle edits. Identical samples are skipped even at zero.";
+            detail.Text="0.50% = 288 of 57,600 sample pixels    •    Force a step with "+KeyText(keys[3]);
         }else{
             heading.Text=session==null?"Where your next session will go":active?"Current session":"Last session  /  "+session.Saved+" PNG";
             body.Text="Press "+KeyText(keys[2])+" to stop, then click Folder. Each session has its own folder with numbered PNGs and capture.csv, a timeline of saved steps. Review images before sharing. Cloud folders may sync automatically.";
@@ -291,13 +362,18 @@ public sealed class Studio:Form {
         foreach(Label l in new[]{recKey,pauseKey,stopKey,folder}){l.TextAlign=ContentAlignment.MiddleCenter;l.AutoEllipsis=true;}
         tips.SetToolTip(open,"Open last session");open.AccessibleName="Open last session";
         Panel strip=Put(this,new Panel{BackColor=Strip},0,196,680,78);
-        Caption(strip,"Capture display",20,6,300,24,9,Muted);
-        monitor=Put(strip,new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,FlatStyle=FlatStyle.Flat,BackColor=Field,ForeColor=Ink},23,34,320,30);
-        foreach(Screen s in Screen.AllScreens) {
-            monitor.Items.Add((s.Primary?"Primary":"Display "+(monitor.Items.Count+1))+"   "+s.Bounds.Width+" × "+s.Bounds.Height);
+        Caption(strip,"Capture display",20,6,210,24,9,Muted);
+        monitor=Put(strip,new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,FlatStyle=FlatStyle.Flat,BackColor=Field,ForeColor=Ink,Font=new Font("Segoe UI",9)},23,34,248,30);
+        foreach(Screen s in displays) {
+            monitor.Items.Add(DisplayName(s,monitor.Items.Count)+"   "+s.Bounds.Width+" × "+s.Bounds.Height);
             if(s.Primary)monitor.SelectedIndex=monitor.Items.Count-1;
         }
         monitor.Items.Add("All displays");
+        identify=Btn(strip,"Identify",280,30,86,32,Identify);
+        identify.ForeColor=Lime;
+        tips.SetToolTip(identify,"Show the selected display for two seconds");
+        noticeTimer.Tick+=delegate{ClearNotices();};
+        monitor.SelectedIndexChanged+=delegate{if(guide.Visible)GuidePage(page);Identify();};
         Caption(strip,"Interval",374,6,126,24,9,Muted);
         rate=Caption(strip,"",373,30,128,32,12,Ink,true);
         Caption(strip,"Min. change",521,6,139,24,9,Muted);
@@ -313,7 +389,7 @@ public sealed class Studio:Form {
         Caption(options,"Interval (ms)",374,9,141,24,9,Muted);
         Caption(options,"Change (%)",521,9,141,24,9,Muted);
         interval=Put(options,new NumericUpDown{Minimum=200,Maximum=5000,Increment=100,Value=500},377,38,121,28);
-        threshold=Put(options,new NumericUpDown{DecimalPlaces=2,Minimum=0,Maximum=100,Increment=.05m,Value=.15m},524,38,132,28);
+        threshold=Put(options,new NumericUpDown{DecimalPlaces=2,Minimum=0,Maximum=100,Increment=.05m,Value=.50m},524,38,132,28);
         foreach(var n in new[]{interval,threshold}){n.BackColor=C(0xdce4ed);n.ForeColor=Base;n.BorderStyle=BorderStyle.FixedSingle;n.ValueChanged+=delegate{Dirty();};}
         root.TextChanged+=delegate{Dirty();};
         string[] labels={"Record","Pause / resume","Stop","Save frame"};
@@ -340,7 +416,7 @@ public sealed class Studio:Form {
         tray.MouseClick+=delegate(object sender,MouseEventArgs e){if(e.Button==MouseButtons.Left)Reveal();};
         timer.Tick+=delegate{Tick();};
         FormClosing+=delegate(object sender,FormClosingEventArgs e){if(busy){e.Cancel=true;End();}};
-        FormClosed+=delegate{timer.Dispose();Unbind();tray.Visible=false;tips.Dispose();brand.Image.Dispose();tray.Dispose();menu.Dispose();if(recordingIcon!=null)recordingIcon.Dispose();if(pausedIcon!=null)pausedIcon.Dispose();};
+        FormClosed+=delegate{ClearNotices();noticeTimer.Dispose();timer.Dispose();Unbind();tray.Visible=false;tips.Dispose();brand.Image.Dispose();tray.Dispose();menu.Dispose();if(recordingIcon!=null)recordingIcon.Dispose();if(pausedIcon!=null)pausedIcon.Dispose();};
         Shown+=delegate{Restore();if(!Bind())Expand(true);tray.Visible=true;};
         ResumeLayout();
         using(var g=CreateGraphics()){
@@ -413,9 +489,9 @@ public sealed class Studio:Form {
         help.Enabled=editing<0;
         if(guide.Visible)GuidePage(page);
         bool running=active&&!paused&&!stopping;
-        state.Text=stopping?"SAVING":paused?"PAUSED":running?"CAPTURING":valid?"READY":"CHECK KEYS";
-        state.ForeColor=paused||!valid?Color.Gold:running?Color.Salmon:Lime;
-        options.Enabled=monitor.Enabled=settings.Enabled=!active;
+        state.Text=stopping?"SAVING":paused?"PAUSED":waitingForDesktop?"WAITING":running?"CAPTURING":valid?"READY":"CHECK KEYS";
+        state.ForeColor=paused||waitingForDesktop||!valid?Color.Gold:running?Color.Salmon:Lime;
+        options.Enabled=identify.Enabled=monitor.Enabled=settings.Enabled=!active;
         count.Text=(session==null?0:session.Saved)+" PNG";Clock();
         start.Enabled=menu.Items[0].Enabled=valid&&!active;
         pause.Enabled=stop.Enabled=menu.Items[1].Enabled=menu.Items[3].Enabled=active&&!stopping;
@@ -433,17 +509,18 @@ public sealed class Studio:Form {
         tray.Text=hint.Length<=63?hint:"SmartCapture | "+state.Text+" | Right-click for controls";
         Icon indicator=running?recordingIcon:paused?pausedIcon:Icon;
         if(indicator!=null&&tray.Icon!=indicator)tray.Icon=indicator;
-        if(session!=null&&active)summary.Text=Stats();
+        if(session!=null&&active)summary.Text=waitingForDesktop?"Screen unavailable. Recording will resume automatically.":Stats();
     }
-    string Stats(){return session.Saved+" saved    •    "+session.Similar+" similar    •    "+session.Black+" black frames skipped";}
+    string Stats(){return session.Saved+" saved    •    "+session.Similar+" similar    •    "+session.Black+" black frames skipped"+(interruptions==0?"":"    •    Screen interruptions: "+interruptions);}
     void Begin(){
         if(active||!valid)return;
         try{
-            var screens=Screen.AllScreens;
-            if(screens.Length+1!=monitor.Items.Count)throw new IOException("Displays changed. Restart SmartCapture.");
-            area=monitor.SelectedIndex==screens.Length?SystemInformation.VirtualScreen:screens[monitor.SelectedIndex].Bounds;
+            ClearNotices();
+            var targets=SelectedDisplays();
+            area=targets.Select(i=>displays[i].Bounds).Aggregate(Rectangle.Union);
             session=new Session(root.Text.Trim());Persist();
             if(guide.Visible)Expand(false);
+            interruptions=0;waitingForDesktop=false;
             elapsed.Restart();active=true;pending="start";Hide();RefreshState();
             timer.Interval=Math.Max(500,(int)interval.Value);timer.Start();
         }catch(Exception e){summary.Text=e.Message;}
@@ -451,7 +528,7 @@ public sealed class Studio:Form {
     void Toggle(){
         if(!active||stopping)return;
         paused=!paused;
-        if(paused){elapsed.Stop();timer.Stop();pending="";}
+        if(paused){waitingForDesktop=false;elapsed.Stop();timer.Stop();pending="";}
         else{if(guide.Visible)Expand(false);elapsed.Start();Hide();pending="resume";timer.Interval=Math.Max(500,(int)interval.Value);timer.Start();}
         RefreshState();
     }
@@ -460,6 +537,11 @@ public sealed class Studio:Form {
         pending="manual";
         if(!busy && !menu.Visible)Tick();
     }
+    bool waitingForDesktop;
+    int interruptions;
+    Action<Graphics,Rectangle> readScreen=delegate(Graphics g,Rectangle region){
+        g.CopyFromScreen(region.Location,Point.Empty,region.Size);
+    };
     async void Tick(){
         if(!active||paused||busy||stopping||menu.Visible)return;
         busy=true;
@@ -469,7 +551,20 @@ public sealed class Studio:Form {
         string error=null;
         try{
             using(Bitmap bmp=new Bitmap(area.Width,area.Height,PixelFormat.Format24bppRgb)){
-                using(Graphics g=Graphics.FromImage(bmp))g.CopyFromScreen(area.Location,Point.Empty,area.Size);
+                using(Graphics g=Graphics.FromImage(bmp)){
+                    // Windows can temporarily deny screen reads during a secure desktop switch.
+                    // Never retry file writes here or try to access the protected desktop.
+                    try{readScreen(g,area);}
+                    catch(ExternalException){
+                        if(!waitingForDesktop)interruptions++;
+                        waitingForDesktop=true;
+                        timer.Interval=Math.Max(500,(int)interval.Value);
+                        RefreshState();
+                        return;
+                    }
+                }
+                if(waitingForDesktop&&reason=="change")reason="resume";
+                waitingForDesktop=false;
                 await Task.Run(delegate{session.Save(bmp,reason,limit);});
             }
         }catch(Exception e){error=e.Message;}
@@ -485,7 +580,7 @@ public sealed class Studio:Form {
         if(!active)return;
         elapsed.Stop();timer.Stop();pending="";
         if(busy){stopping=true;RefreshState();return;}
-        active=paused=stopping=false;RefreshState();summary.Text=Stats();Reveal();
+        active=paused=stopping=waitingForDesktop=false;RefreshState();summary.Text=Stats();Reveal();
     }
     void Open(){
         if(session==null||active)return;
@@ -497,7 +592,7 @@ public sealed class Studio:Form {
         Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
         bool created;
         using(var signal=new System.Threading.EventWaitHandle(false,System.Threading.EventResetMode.AutoReset,
-              @"Local\JulTools.SmartCapture.Show.120",out created)){
+              @"Local\JulTools.SmartCapture.Show.140",out created)){
             if(!created){signal.Set();return;}
             using(var studio=new Studio())
             using(var listener=new Timer{Interval=300}){

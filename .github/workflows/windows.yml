@@ -1,0 +1,51 @@
+name: Windows release
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['SmartCapture.cs']
+permissions:
+  contents: write
+concurrency: smartcapture-windows-release
+jobs:
+  package:
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compile and run image tests
+        shell: cmd
+        run: call build.cmd
+      - name: Assemble portable package
+        shell: pwsh
+        run: |
+          $version = [Reflection.AssemblyName]::GetAssemblyName("$PWD/SmartCapture.exe").Version.ToString(3)
+          "TAG=v$version" >> $env:GITHUB_ENV
+          $files = 'SmartCapture.exe','SmartProcess.ps1','README.md','LICENSE.md'
+          $files | ForEach-Object { (Get-FileHash $_).Hash.ToLower() + '  ' + $_ } | Set-Content SHA256SUMS.txt -Encoding ascii
+          Compress-Archive -Path ($files + 'SHA256SUMS.txt') -DestinationPath SmartCapture-Windows.zip
+          Expand-Archive SmartCapture-Windows.zip verify
+          foreach ($file in $files) {
+            if ((Get-FileHash $file).Hash -ne (Get-FileHash "verify/$file").Hash) { throw "Archive mismatch for $file" }
+          }
+      - name: Publish a new version only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          @'
+          **Download SmartCapture-Windows.zip** below. Extract the ZIP and open SmartCapture.exe on Windows with .NET Framework 4.8. The portable executable is unsigned.
+          
+          - Identify one or all monitors before recording.
+          - Resume automatically after temporary screen access failures, including Windows elevation prompts. The secure prompt itself is skipped.
+          - Explore Interval and Change in Help with your current settings. New installations start at 500 ms and 0.50%. Saved preferences stay intact.
+          - Recover controls from the tray, or reopen the same version.
+          
+          [Interactive demo](https://jul-tools.github.io/SmartCapture/) · [User guide](https://github.com/Jul-Tools/SmartCapture#readme)
+          '@ | Set-Content RELEASE.md -Encoding utf8
+          gh release view $env:TAG --json url 2>$null
+          if ($LASTEXITCODE -eq 0) { Write-Host 'Already published'; exit 0 }
+          gh release create $env:TAG SmartCapture-Windows.zip --target $env:GITHUB_SHA --latest --title "SmartCapture $env:TAG for Windows" --notes-file RELEASE.md
