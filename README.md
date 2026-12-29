@@ -1,47 +1,98 @@
 # SmartCapture
-**Jul-Tools · Windows · 1.0.0**
 
-Turn a walkthrough into numbered PNG files. SmartCapture compares the current screen with the last saved frame, skips near-duplicates, and writes a CSV timeline. Capture stays local. There is no audio, video encoding, telemetry or keystroke logging.
+**Jul-Tools · Windows · 1.2.0**
 
-## Start a session
+Turn a software walkthrough into numbered, full-resolution screenshots for training, support tickets or step-by-step documentation. SmartCapture checks the selected display at regular intervals, skips similar frames and writes a timeline. It captures still images only. It does not record audio, video or typed keys.
 
-1. Extract the Windows ZIP from [Releases](https://github.com/Jul-Tools/SmartCapture/releases). Open SmartCapture.exe in an interactive Windows desktop with .NET Framework 4.8. The portable executable is unsigned.
-2. Check the selected display and output folder. The default is the primary display and a SmartCapture folder in Documents. Choose a local folder outside cloud sync for sensitive work.
-3. Press **F8**. The window hides before sampling starts. Leave each step visible for at least one sampling interval.
-4. Pause before entering private information. Resume only when the screen is clear. **F10** stops capture and brings the window back. Select **Open folder** to review your session.
+## Get started
 
-| Action | Default |
+Use an interactive Windows desktop with .NET Framework 4.8. Extract the portable Windows package and open **SmartCapture.exe**. The executable is unsigned. If you downloaded the GitHub source ZIP, follow [Build and test](#build-and-test) first.
+
+1. Choose **Capture display**. Select a single screen to keep unrelated windows out of your guide. **All displays** captures the entire virtual desktop.
+2. Open **Settings** and check **Session folder**. The default is SmartCapture under Documents. Choose **Save settings**.
+3. Click **REC** or press **F8**. The recorder hides. Leave the first screen visible for at least one second with the default settings. Then hold each step for at least one sampling interval.
+4. Press **F9** to pause before entering sensitive information. Clear the screen and press **F9** again to resume. Use **Ctrl+Shift+S** during recording to save a small change that automatic selection might skip.
+5. Press **F10**. Wait for the window to return, then click **Folder** to review the session.
+
+**Help** opens a three-step guide inside the recorder. Select any topic or use **Next**. **Get started** shows the selected display, interval and threshold. **Capture steps** uses your current shortcuts. **Find files** shows the destination before recording and the session path afterward. **Open session** becomes available after stopping. **Esc** closes Help.
+
+## Controls and shortcuts
+
+| Action | Default | What happens |
+| --- | --- | --- |
+| Record | F8 | Creates a new session and hides the window |
+| Pause or resume | F9 | Suspends sampling or resumes with a fresh frame |
+| Stop | F10 | Finishes any pending write and restores the controls |
+| Save frame | Ctrl+Shift+S | Requests a frame while recording, even for a small change |
+
+Shortcuts work while another app has focus. In **Settings**, click a key, then press F1–F11 or Ctrl or Alt with a letter or digit. Shift is optional. Press Esc to cancel an edit. **Reset shortcuts** restores the four defaults. Resolve any conflicts before recording.
+
+**Save settings** stores the output folder, interval, threshold and shortcuts in `%LOCALAPPDATA%\Jul-Tools\SmartCapture\settings.txt`. Starting a session also saves these settings. Choose your display again at launch.
+
+### Where did the window go?
+
+Look near the Windows clock, including the **^** overflow menu. A red dot indicates recording and yellow bars indicate pause. Hover for shortcuts. Right-click for controls or left-click to pause and bring the window back. Opening the same version of SmartCapture again also restores the existing window. Resume when ready.
+
+## Find and use the captures
+
+Each recording creates a separate folder under the selected destination. A session named `20261229_174737_526_8a2744` would contain files like these.
+
+| File | Contents |
 | --- | --- |
-| Start | F8 |
-| Pause or resume | F9 |
-| Stop and show results | F10 |
-| Save a frame while capturing | Ctrl+Shift+S |
+| `000001.png`, `000002.png`, … | Saved steps in order, at the captured resolution |
+| `capture.csv` | One row for each saved PNG, including filename, local timestamp with offset, reason and change percentage |
 
-Click a shortcut, then press F1–F11 or a letter or digit with Ctrl or Alt. Shift is optional. Esc cancels an edit. Choose **Save settings**. Shortcuts are global while the app runs. Resolve conflicts before starting. To avoid conflicts with other capture tools, close them or remap the shortcut.
+The CSV reasons are `start`, `change`, `manual` and `resume`. The first saved image has a change value of 100 because there is no previous sample. **Saved** counts PNG files. **Similar** and **black** count discarded samples. Skipped samples have no CSV row.
 
-Right-click the tray icon for controls. Double-clicking it pauses capture before displaying the controls. Stop waits for the current PNG write. A frame acquired before Pause can finish saving. If a save fails the session stops and displays the error. The output folder and shortcuts are stored under LocalAppData in Jul-Tools/SmartCapture. Select your display each time you launch.
+SmartCapture writes to the selected folder and has no upload or telemetry feature. Documents may be redirected to OneDrive. For private work, select an approved folder outside cloud sync. A frame acquired before pause may finish saving afterward. Review every image before sharing.
 
-## Image selection
+## Tune automatic selection
 
-The defaults are 500 ms and 0.15% changed pixels on a 320 × 180 sample. Channel differences up to 18 are ignored. The saved PNG has the original captured resolution. Use the manual shortcut for tiny changes. A threshold of zero still skips identical samples. Very dark frames are skipped. Capture may miss brief transitions, protected windows, UAC prompts or disconnected sessions. Stop before changing the display arrangement. Review every image before sharing.
+| Setting | Default | Range | Effect |
+| --- | --- | --- | --- |
+| Interval | 500 ms | 200–5000 ms | Lower values check more frequently and may increase load |
+| Change | 0.15% | 0–100% | Higher values require a larger visual change |
 
-## Optional SmartProcess workflow
+The recorder compares a 320 × 180 sample against the last saved image. A pixel counts as changed if any RGB channel differs by more than 18. The threshold applies to the percentage of changed sample pixels. Identical automatic samples are skipped even at zero. Start, resume and manual frames bypass the similarity filter. Very dark samples are skipped in all modes. The first check after starting or resuming waits at least 500 ms.
 
-From Windows PowerShell in the extracted folder, replace the example path with your actual session.
+| Symptom | Try this |
+| --- | --- |
+| Too many similar PNGs | Raise Change gradually, for example to 0.50%, and check the CSV. Animations and notifications can trigger saves. |
+| A tooltip or checkbox is missing | Hold the step longer, lower Change or use Save frame while recording. |
+| No PNGs | Check the selected display, folder access and black-frame counter. Protected content, UAC prompts and disconnected desktops may be unavailable. |
+| Shortcut unavailable | Pick a different combination or close the conflicting app. |
+| Display layout changed | Stop capture and restart the app before recording again. |
 
-~~~powershell
-$session = 'C:\Captures\session-folder'
+## Optional processing with SmartProcess
+
+In Windows PowerShell, open the extracted package folder and replace the example path with your session folder.
+
+```powershell
+$session = 'C:\Captures\20261229_174737_526_8a2744'
 .\SmartProcess.ps1 -SessionPath $session
-# Review titles.csv. Edit Title and optionally CropX, CropY, CropWidth and CropHeight.
-.\SmartProcess.ps1 -SessionPath $session -TitlesCsv (Join-Path $session 'titles.csv')
-~~~
+```
 
-The first pass uses exact file hashes to create a title list and prepared copies. The second creates another prepared folder with your selected names and crops. Originals stay intact.
+The first pass filters byte-identical PNGs using SHA-256, creates a dated Prepared folder and writes `titles.csv` if missing. Edit **Title** for each step. To crop, set **CropX**, **CropY**, **CropWidth** and **CropHeight** in pixels from the top-left corner. Keep **Source** unchanged. Save the CSV and run the second pass.
+
+```powershell
+.\SmartProcess.ps1 -SessionPath $session -TitlesCsv (Join-Path $session 'titles.csv')
+```
+
+The script creates a new Prepared folder with numbered, titled copies. Original PNGs remain intact.
 
 ## Build and test
 
-Run build.cmd from a Windows desktop with .NET Framework 4.8. It uses the bundled C# compiler and runs synthetic tests. Run Tests.exe --ui in an interactive session for additional window-state checks. No external packages are required.
+From a Windows command prompt in the repository root, run the following commands with .NET Framework 4.8 installed.
 
-Manual Windows acceptance check: start in a test desktop, switch focus to another app, pause, change a visible test label, restore it, resume, force a frame and stop. Verify PNG order and capture.csv. Repeat with remapped shortcuts after reopening SmartCapture. Test conflicting shortcuts and an unwritable destination.
+```bat
+build.cmd
+Tests.exe --ui
+```
 
-Apache License 2.0. See LICENSE.md.
+The build uses the .NET Framework C# compiler, embeds the Jul-Tools logo and application icon, and runs the synthetic image tests. The optional UI tests require an interactive desktop. Close other SmartCapture instances first to free the global shortcuts. No external packages are required.
+
+Before distributing a build, verify the tray menu, second launch, display scaling, remapped keys and saved files on Windows. Try a folder without write permission and confirm the app reports a failure.
+
+## License
+
+[Apache License 2.0](LICENSE.md)
