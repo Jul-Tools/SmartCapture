@@ -45,12 +45,29 @@ class Tests {
                 using(Studio f=new Studio()){
                     f.Show();Application.DoEvents();
                     Get<TextBox>(f,"root").Text=root;
+                    var clock=Get<Label>(f,"clock"); var rec=Get<Button>(f,"start");
+                    Check(clock.Parent.Right<rec.Left,"Timer contained before REC");
+                    Check(Get<NotifyIcon>(f,"tray").Visible,"Tray icon requested");
+                    var menu=Get<ContextMenuStrip>(f,"menu");
+                    Check(((ToolStripMenuItem)menu.Items[3]).ShortcutKeyDisplayString=="F10","Tray stop shortcut");
+                    var help=Get<Button>(f,"help");var next=Get<Button>(f,"next");
+                    Get<NumericUpDown>(f,"interval").Value=800;
+                    help.PerformClick();
+                    Check(Get<Panel>(f,"guide").Visible&&Get<Label>(f,"detail").Text.Contains("800 ms"),"Help reads interval");
+                    next.PerformClick();Check(Get<Label>(f,"body").Text.Contains("Shift"),"Manual shortcut in Help");
+                    next.PerformClick();Check(Get<TextBox>(f,"location").Text==root&&!Get<Button>(f,"visit").Visible,"Help before first session");
+                    next.PerformClick();Check(!Get<Panel>(f,"guide").Visible,"Done closes Help");
+                    Get<Button>(f,"settings").PerformClick();help.PerformClick();help.PerformClick();
+                    Check(Get<Panel>(f,"options").Visible,"Help restores Settings");
                     Call(f,"Begin");Check(!f.Visible&&Get<bool>(f,"active"),"Start hides window");
+                    Check(Get<NotifyIcon>(f,"tray").Text.Contains("F9")&&Get<NotifyIcon>(f,"tray").Text.Contains("F10"),"Tray hints");
                     Call(f,"Toggle");Call(f,"Frame");Call(f,"Tick");
                     Check(Get<bool>(f,"paused")&&Get<Session>(f,"session").Saved==0,"Pause blocks manual and timed frames");
                     Call(f,"Toggle");Check(!Get<bool>(f,"paused")&&!f.Visible,"Resume stays hidden");
                     Call(f,"Reveal");Check(f.Visible&&Get<bool>(f,"paused"),"Showing controls pauses");
                     Call(f,"End");Check(f.Visible&&!Get<bool>(f,"active"),"Stop restores window");
+                    help.PerformClick();next.PerformClick();next.PerformClick();
+                    Check(Get<TextBox>(f,"location").Text==Get<Session>(f,"session").Folder&&Get<Button>(f,"visit").Visible,"Help opens correct session after stop");
                     f.Close();
                 }
             }
